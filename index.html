@@ -4164,5 +4164,54 @@
     }
   })();
   </script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = "https://jsgnfdhfmzpelcveqljo.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_inujS1sqOFzIjyrvSFfnpA_pIsncbgB";
+
+  const supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+  );
+
+  async function guiBai(tenHocSinh, maBaiTap, diem, baiLam) {
+    const cleanName = String(tenHocSinh ?? "").trim();
+    if (!cleanName) {
+      alert("Vui lòng nhập họ tên trước khi nộp bài!");
+      return false;
+    }
+
+    const parsedScore =
+      diem === "" || diem === null || diem === undefined ? null : Number(diem);
+
+    const payload = {
+      student_name: cleanName,
+      assignment: String(maBaiTap || "bai-1").trim(),
+      score: Number.isFinite(parsedScore) ? parsedScore : null,
+      answers:
+        baiLam && typeof baiLam === "object"
+          ? baiLam
+          : { text: String(baiLam ?? "") }
+    };
+
+    // QUAN TRỌNG: Không thêm .select() sau .insert(),
+    // vì quyền đọc (SELECT) đã bị khóa để học sinh không xem trộm bài nhau.
+    const { error } = await supabaseClient
+      .from("submissions")
+      .insert(payload);
+
+    if (error) {
+      console.error("Lỗi nộp bài:", error);
+      alert("Chưa nộp được bài, bạn kiểm tra mạng và thử lại nhé.");
+      return false;
+    }
+
+    alert("Đã nộp bài thành công!");
+    return true;
+  }
+
+  // Ví dụ gọi hàm khi học sinh bấm nút Nộp bài:
+  // guiBai("Nguyễn Minh Anh", "bai-1", 8.5, { cau1: "A", cau2: "C" });
+</script>
 </body>
 </html>
