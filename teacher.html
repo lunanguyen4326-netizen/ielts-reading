@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiến độ lớp · IELTS Reading Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#172033;font:15px/1.5 system-ui,sans-serif}
+header,.tools,form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:14px 5%;border-bottom:1px solid #dae2ef;background:white}a{color:#1d4ed8;text-decoration:none}
+header a{margin-left:auto}.brand,button{background:#1d4ed8;color:white;border:0;border-radius:8px;font-weight:600;padding:10px 14px}
+main{max-width:1100px;margin:5vh auto;padding:0 16px}h1{font-size:26px;letter-spacing:-.5px}h2{font-size:18px}
+section,dialog{background:white;border:1px solid #dce3ef;border-radius:14px;padding:22px;box-shadow:0 5px 24px #18234808}
+input,button{font:inherit;border-radius:8px;padding:10px 14px}input{border:1px solid #bccae1;max-width:100%}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.55}button.light{background:#edf3ff;color:#1d4ed8}
+#login{max-width:510px;margin:8vh auto}#password{flex:1}#logout{margin-left:auto}.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px;border-bottom:1px solid #e3e9f1}
+th{font-size:13px;color:#49607a;background:#f6f8fb}td{min-width:95px;overflow-wrap:anywhere}
+td:nth-child(3){min-width:200px}dialog{width:min(94vw,630px);max-height:85vh;color:inherit;overflow:auto}
+dialog::backdrop{background:#0f172a80}dialog td:last-child{white-space:pre-wrap}#status{color:#425777}
+.muted{color:#68778b;font-style:italic}.tools{margin:12px 0}.tools h2{flex:1;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header><strong class="brand">IR</strong><b>IELTS Reading Studio</b><a href="/">← Bài đọc</a></header>
+<main>
+<section id="login"><h1>Tiến độ lớp</h1>
+<p>Dùng mật khẩu xem tiến độ của giáo viên. Mật khẩu này khác với mã chỉnh sửa bài đọc.</p>
+<form id="auth"><input id="password" type="password" required aria-label="Mật khẩu giáo viên" autocomplete="off" placeholder="Mật khẩu giáo viên"><button>Đăng nhập</button></form></section>
+<section hidden id="board"><h1>Tiến độ lớp</h1>
+<div class="tools"><button id="reload">Làm mới</button><button class="light" id="logout">Đăng xuất</button></div>
+<div class="scroll"><table><thead><tr><th>Học sinh</th><th>Lớp</th><th>Bài đọc</th><th>Đã trả lời</th><th>Lưu lần cuối (giờ Việt Nam)</th><th>Chi tiết</th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="tools"><button class="light" id="prev">Trang trước</button><span id="page"></span><button class="light" id="next">Trang sau</button></div>
+</section>
+<p role="status" id="status"></p>
+<dialog id="detail" aria-labelledby="heading"><div class="tools"><h2 id="heading"></h2><button id="close">Đóng</button></div>
+<table><thead><tr><th>Câu</th><th>Câu trả lời đã lưu</th></tr></thead><tbody id="answers"></tbody></table></dialog>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let secret='', offset=0, generation=0;
+function inspect(row){
+  $('heading').textContent=row.student_name+' · '+row.exercise_title;
+  $('answers').replaceChildren();
+  for(const n of row.question_numbers){
+    const tr=$('answers').insertRow();
+    tr.insertCell().textContent=n;
+    const value=row.answers[n], cell=tr.insertCell();
+    cell.textContent=value?.trim()?value:'Chưa trả lời';
+    if(!value?.trim()) cell.className='muted';
+  }
+  $('detail').showModal();
+}
+function logout(){
+  generation++; secret=''; offset=0;
+  $('detail').close();
+  for(const id of ['heading','status','answers','list']) $(id).replaceChildren();
+  $('password').value=''; $('login').hidden=false; $('board').hidden=true;
+}
+async function load(start){
+  const id=++generation;
+  $('status').textContent='Đang tải...';
+  try{
+    const res=await fetch('/api/progress',{method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'teacher',password:secret,offset:start}),
+      signal:AbortSignal.timeout(12000)});
+    if(id!==generation) return;
+    if(res.status===401){logout();$('status').textContent='Mật khẩu không đúng.';return;}
+    if(!res.ok) throw Error();
+    const {records,more}=await res.json();
+    if(id!==generation) return;
+    offset=start;
+    $('login').hidden=true; $('board').hidden=false;
+    $('list').replaceChildren();
+    for(const row of records){
+      const tr=$('list').insertRow();
+      const count=row.question_numbers.filter(n=>row.answers[n]?.trim()).length;
+      for(const value of [row.student_name,row.class_name||'—',row.exercise_title,count+'/'+row.question_numbers.length,
+        new Date(row.saved_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})]) tr.insertCell().textContent=value;
+      const button=document.createElement('button');
+      button.textContent='Xem'; button.className='light';button.onclick=()=>inspect(row);
+      tr.insertCell().append(button);
+    }
+    $('next').disabled=!more; $('prev').disabled=!offset; $('page').textContent='Trang '+(1+offset/25);
+    $('status').textContent=records.length?'Hiển thị cả bài đang làm. Chọn Làm mới để cập nhật.':'Chưa có tiến độ đã lưu.';
+  }catch{if(id===generation) $('status').textContent='Không tải được dữ liệu. Hãy thử lại.';}
+}
+$('auth').onsubmit=e=>{e.preventDefault();secret=$('password').value;$('password').value='';load(0);};
+$('reload').onclick=()=>load(0);
+$('prev').onclick=()=>load(offset-25);
+$('next').onclick=()=>load(offset+25);
+$('close').onclick=()=>$('detail').close();
+$('logout').onclick=logout;
+window.addEventListener('pagehide',logout);
+</script>
+</body></html>
